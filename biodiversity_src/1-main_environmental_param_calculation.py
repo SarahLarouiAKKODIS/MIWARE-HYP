@@ -24,7 +24,7 @@ if __name__ == "__main__":
     # DOSSIER CONTENANT LES CONFIGS
     # ============================================================
 
-    configs_dir = Path("/home/sarah.laroui/Bureau/MIWARE-HYP/Python_code/configs/ToProcess")
+    configs_dir = Path("/home/sarah.laroui/Bureau/MIWARE-HYP/Python_code/configs/NEW")
     config_paths = sorted(configs_dir.glob("*.json"))
 
     if not config_paths:
@@ -81,5 +81,5 @@ if __name__ == "__main__":
             path_res=Path_res.parents[1] / "Data",
             acquisition_date=config_site["acquisition_date"],
             climate_window=10,
-            output_tif=Path_res / "Feature_extraction" / "bioclim_features_"
+            output_tif=Path_res / "Feature_extraction" / "bioclim_features"
         )

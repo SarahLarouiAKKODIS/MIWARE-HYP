@@ -29,7 +29,7 @@ if __name__ == "__main__":
     # DOSSIER CONTENANT LES CONFIGS
     # ============================================================
 
-    configs_dir = Path("/home/sarah.laroui/Bureau/MIWARE-HYP/Python_code/configs/ToProcess")
+    configs_dir = Path("/home/sarah.laroui/Bureau/MIWARE-HYP/Python_code/configs/NEW")
 
     config_paths = sorted(configs_dir.glob("*.json"))
 

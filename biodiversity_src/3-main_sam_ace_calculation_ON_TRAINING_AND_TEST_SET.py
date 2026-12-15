@@ -15,8 +15,8 @@ from feature_extraction.sam_ace_feature_extraction import compute_final_sam_ace_
 
 if __name__ == "__main__":
 
-    retrain = True
-    classification_config = load_config("/home/sarah.laroui/Bureau/MIWARE-HYP/Python_code/configs/classification_config.json")
+    retrain = False
+    classification_config = load_config("/home/sarah.laroui/Bureau/MIWARE-HYP/Python_code/configs/config_split_classification.json")
 
     train_config_files = classification_config["train_configs"]
     test_config_files = classification_config["test_configs"]

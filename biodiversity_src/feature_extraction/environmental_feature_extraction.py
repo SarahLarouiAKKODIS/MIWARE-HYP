@@ -884,7 +884,7 @@ def extract_climate_features(
         )
 
     else:
-        output_tif = Path(output_tif) / f"_{start_year}_{last_year}.tif"
+        output_tif = Path(f"{output_tif}_{start_year}_{last_year}.tif")
 
     output_tif.parent.mkdir(
         parents=True,
