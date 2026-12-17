@@ -61,7 +61,7 @@ from utils import load_config, read_mask, read_wavelengths_from_csv
 # 0) PARAMÈTRES
 # ============================================================
 
-CONFIGS_DIR = Path("/home/sarah.laroui/Bureau/MIWARE-HYP/Python_code/configs/TEST")
+CONFIGS_DIR = Path("/home/sarah.laroui/Bureau/MIWARE-HYP/Python_code/configs/All_configs")
 GLOBAL_OUT_DIR = Path("/home/sarah.laroui/Bureau/MIWARE-HYP/Water_quality_dataset")
 
 # --- Fenêtre temporelle image <-> prélèvement
@@ -89,6 +89,10 @@ TRAITEMENT_CENSURE = "moitie"            # "moitie" (limite/2), "limite" (valeur
 GARDER_PIXELS_SANS_MESURE = False        # garder les pixels appariés mais sans aucune mesure dans la fenêtre
 
 FORCER_TELECHARGEMENT = False            # True : ignore le cache local des requêtes Hub'Eau
+
+# --- Dataset global : deux bandes de deux images sont considérées identiques si leurs
+#     longueurs d'onde diffèrent de moins de TOLERANCE_BANDES_NM (écart entre bandes EnMAP : ~6-12 nm)
+TOLERANCE_BANDES_NM = 2.0
 
 # --- Métriques Naïades (code SANDRE -> nom court de colonne). Codes vérifiés sur l'API v2.
 METRIQUES = {
@@ -684,6 +688,27 @@ def traiter_image(config_path, client):
 # 8) MAIN
 # ============================================================
 
+def bandes_communes(liste_wl, tol=None):
+    """
+    Bandes présentes dans toutes les images (même longueur d'onde à `tol` nm près).
+    Retourne (longueurs d'onde communes = moyenne entre images, [indices des bandes dans chaque image]).
+    """
+    tol = TOLERANCE_BANDES_NM if tol is None else tol
+    liste_wl = [np.asarray(w, dtype=float) for w in liste_wl]
+    ref = min(liste_wl, key=len)                         # l'image qui a le moins de bandes
+    indices = [[] for _ in liste_wl]
+    for w in ref:
+        proches = [int(np.argmin(np.abs(wl - w))) for wl in liste_wl]
+        if all(abs(wl[j] - w) <= tol for wl, j in zip(liste_wl, proches)):
+            for k, j in enumerate(proches):
+                indices[k].append(j)
+    indices = [np.asarray(ix, dtype=int) for ix in indices]
+    if len(indices[0]) == 0:
+        return np.array([]), indices
+    wl_communes = np.mean([wl[ix] for wl, ix in zip(liste_wl, indices)], axis=0)
+    return wl_communes, indices
+
+
 def main(configs_dir=CONFIGS_DIR, global_out_dir=GLOBAL_OUT_DIR, client=None):
     configs_dir, global_out_dir = Path(configs_dir), Path(global_out_dir)
     config_paths = sorted(configs_dir.glob("*.json"))
@@ -717,27 +742,45 @@ def main(configs_dir=CONFIGS_DIR, global_out_dir=GLOBAL_OUT_DIR, client=None):
         metric_cols = [c[: -len("__dt_jours")] for c in dt_cols]
         meta_cols = [c for c in ds_all.columns if c not in metric_cols and c not in dt_cols]
         ds_all = ds_all[meta_cols + metric_cols + dt_cols]
-        ds_all.to_csv(global_out_dir / "water_pixels_quality_ALL.csv", index=False)
+        ds_all.to_excel(global_out_dir / "water_pixels_quality_ALL.xlsx", index=False)
         (global_out_dir / "metriques_metadata.json").write_text(
             json.dumps(meta_global, ensure_ascii=False, indent=2), encoding="utf-8")
 
-        wl0 = resultats[0][2]
-        if all(len(r[2]) == len(wl0) and np.allclose(r[2], wl0) for r in resultats):
-            np.savez(
-                global_out_dir / "water_pixels_quality_ALL.npz",
-                X=np.vstack([r[1] for r in resultats]),
-                Y=ds_all[metric_cols].to_numpy(np.float32),
-                Y_dt_jours=ds_all[dt_cols].to_numpy(np.float32),
-                metric_names=np.array(metric_cols, dtype=str),
-                wavelengths=wl0,
-                image_id=ds_all["image_id"].to_numpy(dtype=str),
-                code_station=ds_all["code_station"].to_numpy(dtype=str),
-                rows=ds_all["row"].to_numpy(), cols=ds_all["col"].to_numpy(),
-                lon=ds_all["lon"].to_numpy(), lat=ds_all["lat"].to_numpy(),
-            )
-        else:
-            print("\nLes jeux de bandes diffèrent entre images : pas de .npz global "
-                  "(les .npz par image restent utilisables).")
+        # --- .npz global : uniquement les bandes présentes dans toutes les images
+        coherents = [len(r[2]) == r[1].shape[1] for r in resultats]
+        for r, ok in zip(resultats, coherents):
+            if not ok:
+                print(f"\nATTENTION : image {r[0]['image_id'].iloc[0]} exclue du .npz global "
+                      f"({len(r[2])} longueurs d'onde pour {r[1].shape[1]} bandes)")
+        res_npz = [r for r, ok in zip(resultats, coherents) if ok]
+
+        if res_npz:
+            wl_communes, indices = bandes_communes([r[2] for r in res_npz])
+            print("\n" + "-" * 70)
+            print("Bandes par image : " + ", ".join(
+                f"{r[0]['image_id'].iloc[0]} = {len(r[2])}" for r in res_npz))
+            print(f"Bandes communes conservées : {len(wl_communes)} "
+                  f"(tolérance {TOLERANCE_BANDES_NM} nm)")
+
+            if len(wl_communes) == 0:
+                print("Aucune bande commune à toutes les images : pas de .npz global.")
+            else:
+                ids_npz = {r[0]["image_id"].iloc[0] for r in res_npz}
+                ds_npz = ds_all[ds_all["image_id"].isin(ids_npz)]
+                np.savez(
+                    global_out_dir / "water_pixels_quality_ALL.npz",
+                    X=np.vstack([r[1][:, idx] for r, idx in zip(res_npz, indices)]),
+                    Y=ds_npz[metric_cols].to_numpy(np.float32),
+                    Y_dt_jours=ds_npz[dt_cols].to_numpy(np.float32),
+                    metric_names=np.array(metric_cols, dtype=str),
+                    wavelengths=wl_communes,
+                    image_id=ds_npz["image_id"].to_numpy(dtype=str),
+                    code_station=ds_npz["code_station"].to_numpy(dtype=str),
+                    rows=ds_npz["row"].to_numpy(), cols=ds_npz["col"].to_numpy(),
+                    lon=ds_npz["lon"].to_numpy(), lat=ds_npz["lat"].to_numpy(),
+                )
+                pd.DataFrame({"wavelength_nm": wl_communes}).to_csv(
+                    global_out_dir / "bandes_communes.csv", index=False)
 
         print("\n" + "=" * 70)
         print(f"DATASET GLOBAL : {len(ds_all)} pixels, {ds_all['image_id'].nunique()} image(s), "

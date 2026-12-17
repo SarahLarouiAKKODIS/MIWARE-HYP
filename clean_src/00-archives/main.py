@@ -30,7 +30,7 @@ def main():
     # DOSSIER CONTENANT LES CONFIGS
     # ============================================================
 
-    configs_dir = Path("/home/sarah.laroui/Bureau/MIWARE-HYP/Python_code/configs/NEW2")
+    configs_dir = Path("/home/sarah.laroui/Bureau/MIWARE-HYP/Python_code/configs/TEST")
 
     config_paths = sorted(configs_dir.glob("*.json"))
 
